@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>零件参数与报价计算器 · 演示样例</title>
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--ink:#1b2230;--muted:#5b6678;--line:#e2e7f0;
+        --accent:#1f5fd6;--accent-soft:#eaf1ff;--good:#0f7b55;--good-soft:#e8f7f0;--danger:#b42318}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1140px;margin:0 auto;padding:24px 20px 60px}
+  header{background:linear-gradient(135deg,#183056,#1f5fd6);color:#fff;border-radius:14px;padding:22px 28px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:21px}
+  header p{margin:4px 0 0;opacity:.88;font-size:13px}
+  .hd-actions{display:flex;gap:8px;flex-wrap:wrap}
+  button{cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#1749aa;color:#fff}
+  button.ghost{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.35);color:#fff}
+  button.ghost:hover{background:rgba(255,255,255,.28);color:#fff}
+  button.del{color:var(--danger);padding:4px 9px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+  h2{margin:0 0 12px;font-size:16px}
+  .toolbar{display:flex;gap:14px;align-items:end;flex-wrap:wrap}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:12px;color:var(--muted)}
+  input,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#fff;color:var(--ink);min-width:96px}
+  input:focus,select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+  input.num{width:92px;text-align:right}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;min-width:1020px;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:8px 7px;text-align:left;vertical-align:middle}
+  th{background:#f2f5fa;color:var(--muted);font-weight:600;white-space:nowrap;font-size:12px}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .money{font-weight:600;color:var(--accent)}
+  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+  .kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fcfdff}
+  .kpi .k{font-size:12px;color:var(--muted)}
+  .kpi .v{font-size:20px;font-weight:700;margin-top:2px}
+  .kpi.hl{background:var(--good-soft);border-color:#bfe6d6}
+  .kpi.hl .v{color:var(--good)}
+  .note{font-size:12px;color:var(--muted);margin-top:10px}
+  .tag{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:1px 7px;font-size:11px;font-weight:600}
+  @media print{
+    body{background:#fff}.wrap{padding:0}
+    header{background:#183056 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .hd-actions,.toolbar,.del-col{display:none !important}
+    .panel{break-inside:avoid;border:0;padding:8px 0}
+    table{min-width:0;font-size:11px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>零件参数与报价计算器 <span class="tag">演示样例 02</span></h1>
+    <p>输入尺寸、材料、工艺与数量，自动估算重量、材料费、加工费与建议报价，可导出明细 CSV 或打印报价单。</p>
+  </div>
+  <div class="hd-actions">
+    <button class="ghost" onclick="addRow()">+ 添加零件</button>
+    <button class="ghost" onclick="exportCSV()">导出 CSV</button>
+    <button class="ghost" onclick="window.print()">打印报价单</button>
+  </div>
+</header>
+
+<div class="panel">
+  <h2>全局参数 <span class="note" style="display:inline">（改这里会影响下方所有零件，可按需调整）</span></h2>
+  <div class="toolbar">
+    <div class="field"><label>利润率 (%)</label><input class="num" id="profit" type="number" value="30" min="0" max="200" oninput="render()"></div>
+    <div class="field"><label>批量折扣规则</label><span style="font-size:13px;color:var(--muted)">≥10 件 95 折 · ≥50 件 9 折 · ≥100 件 85 折</span></div>
+    <div class="field"><label>报价单名称</label><input id="title" type="text" value="零部件加工报价单" style="min-width:220px"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>零件明细</h2>
+  <div class="table-wrap">
+  <table id="tbl">
+    <thead>
+      <tr>
+        <th style="width:150px">零件名称</th>
+        <th>长 mm</th><th>宽 mm</th><th>厚/高 mm</th>
+        <th>材料</th><th>工艺</th><th>表面处理</th><th>复杂度</th><th>数量</th>
+        <th class="num">体积 cm³</th><th class="num">单件重 g</th>
+        <th class="num">材料费</th><th class="num">加工费</th><th class="num">小计</th>
+        <th class="del-col"></th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  </div>
+  <p class="note">提示：材料密度、单价、机时费与工时系数集中在源码顶部 <code>CONFIG</code> 对象里，改参数即可适配不同加工厂或客户，源文件完全可编辑。</p>
+</div>
+
+<div class="panel">
+  <h2>汇总</h2>
+  <div class="summary">
+    <div class="kpi"><div class="k">零件种类</div><div class="v" id="kKinds">0</div></div>
+    <div class="kpi"><div class="k">总件数</div><div class="v" id="kQty">0</div></div>
+    <div class="kpi"><div class="k">总重量估算</div><div class="v" id="kWeight">0 g</div></div>
+    <div class="kpi"><div class="k">成本合计（未打折）</div><div class="v" id="kCost">¥0</div></div>
+    <div class="kpi"><div class="k">批量折扣后</div><div class="v" id="kDiscount">¥0</div></div>
+    <div class="kpi hl"><div class="k">建议报价（含利润）</div><div class="v" id="kQuote">¥0</div></div>
+  </div>
+  <p class="note" id="disclaimer">※ 本工具为估算演示，密度/单价/机时费为示例值，实际报价请以加工厂核价为准；公式与参数可按客户实际情况修改。</p>
+</div>
+
+</div>
+
+<script>
+/* ==========================================================================
+   可编辑配置区：按实际材料价、机时费、加工难度修改即可
+   ========================================================================== */
+const CONFIG = {
+  materials: {
+    "6061 铝":     { density: 2.70, pricePerKg: 28 },
+    "7075 铝":     { density: 2.81, pricePerKg: 48 },
+    "Q235 碳钢":   { density: 7.85, pricePerKg: 8 },
+    "304 不锈钢":  { density: 7.93, pricePerKg: 26 },
+    "POM":         { density: 1.41, pricePerKg: 32 },
+    "ABS":         { density: 1.04, pricePerKg: 18 },
+    "PLA (3D打印)":{ density: 1.24, pricePerKg: 120 },
+    "碳纤维板":    { density: 1.60, pricePerKg: 260 }
+  },
+  processes: {
+    "CNC 铣削":   { machineRate: 60, hoursPerCm3: 0.06, baseHours: 0.25 },
+    "CNC 车削":   { machineRate: 55, hoursPerCm3: 0.04, baseHours: 0.20 },
+    "激光切割":   { machineRate: 45, hoursPerCm3: 0.02, baseHours: 0.12 },
+    "3D 打印":    { machineRate: 25, hoursPerCm3: 0.10, baseHours: 0.10 },
+    "线切割":     { machineRate: 50, hoursPerCm3: 0.08, baseHours: 0.20 },
+    "手工/装配":  { machineRate: 35, hoursPerCm3: 0.03, baseHours: 0.15 }
+  },
+  finishes: { "无": 0, "阳极氧化": 12, "喷漆": 10, "镀锌": 8, "喷砂": 6 },
+  complexity: { "简单": 1.0, "中等": 1.4, "复杂": 2.0 },
+  discounts: [ { minQty: 100, rate: 0.85 }, { minQty: 50, rate: 0.90 }, { minQty: 10, rate: 0.95 } ]
+};
+
+const SAMPLE_ROWS = [
+  { name:"连接板",   l:120, w:60,  h:5, material:"6061 铝", process:"CNC 铣削", finish:"阳极氧化", complexity:"中等", qty:6 },
+  { name:"安装板",   l:80,  w:80,  h:6, material:"6061 铝", process:"CNC 铣削", finish:"无",       complexity:"简单", qty:2 },
+  { name:"轴套",       l:20,  w:14,  h:14,material:"POM",      process:"CNC 车削", finish:"无",       complexity:"简单", qty:12 }
+];
+
+let rows = SAMPLE_ROWS.map(r => ({...r}));
+
+function options(obj, current){
+  return Object.keys(obj).map(k =>
+    `<option value="${k}" ${k===current?'selected':''}>${k}</option>`).join('');
+}
+
+function calcRow(r){
+  const m = CONFIG.materials[r.material] || {density:1, pricePerKg:20};
+  const p = CONFIG.processes[r.process] || {machineRate:50, hoursPerCm3:0.05, baseHours:0.2};
+  const vol = Math.max(0, (Number(r.l)||0) * (Number(r.w)||0) * (Number(r.h)||0)) / 1000; // cm³
+  const weight = vol * m.density;                       // g
+  const materialCost = weight / 1000 * m.pricePerKg;    // 元/件
+  const hours = (p.baseHours + vol * p.hoursPerCm3) * (CONFIG.complexity[r.complexity] || 1);
+  const machineCost = hours * p.machineRate;            // 元/件
+  const finishCost = CONFIG.finishes[r.finish] || 0;    // 元/件
+  const unitCost = materialCost + machineCost + finishCost;
+  const qty = Math.max(0, Number(r.qty)||0);
+  return { vol, weight, materialCost, machineCost, finishCost, unitCost, subtotal: unitCost*qty, qty };
+}
+
+function money(n){ return '¥' + (Math.round(n*100)/100).toLocaleString('zh-CN', {maximumFractionDigits:2}); }
+function g(n){ return (Math.round(n*10)/10).toLocaleString('zh-CN', {maximumFractionDigits:1}) + ' g'; }
+function fmt(n){ return (Math.round(n*100)/100).toLocaleString('zh-CN', {maximumFractionDigits:2}); }
+
+function addRow(){
+  rows.push({ name:"新零件", l:50, w:50, h:5, material:"6061 铝", process:"CNC 铣削",
+              finish:"无", complexity:"简单", qty:1 });
+  render();
+}
+function removeRow(i){ rows.splice(i,1); render(); }
+
+function render(){
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = rows.map((r,i) => {
+    const c = calcRow(r);
+    const inp = (key, cls='', extra='') =>
+      `<input class="${cls}" type="number" min="0" step="any" value="${r[key]}" ${extra} oninput="update(${i},'${key}',this.value)">`;
+    const sel = (key, obj) =>
+      `<select onchange="update(${i},'${key}',this.value)">${options(obj, r[key])}</select>`;
+    return `<tr id="row-${i}">
+      <td><input type="text" value="${r.name}" style="width:140px" oninput="update(${i},'name',this.value)"></td>
+      <td>${inp('l','num')}</td><td>${inp('w','num')}</td><td>${inp('h','num')}</td>
+      <td>${sel('material', CONFIG.materials)}</td>
+      <td>${sel('process', CONFIG.processes)}</td>
+      <td>${sel('finish', CONFIG.finishes)}</td>
+      <td>${sel('complexity', CONFIG.complexity)}</td>
+      <td>${inp('qty','num','min="1" step="1"')}</td>
+      <td class="num c-vol">${fmt(c.vol)}</td>
+      <td class="num c-weight">${fmt(c.weight)}</td>
+      <td class="num c-mat">${money(c.materialCost)}</td>
+      <td class="num c-proc">${money(c.machineCost + c.finishCost)}</td>
+      <td class="num money c-sub">${money(c.subtotal)}</td>
+      <td class="del-col"><button class="del" onclick="removeRow(${i})" title="删除">×</button></td>
+    </tr>`;
+  }).join('');
+  refreshSummary();
+}
+
+/* 局部刷新：输入时不重建整表，避免光标跳走 */
+function refreshRow(i){
+  const tr = document.getElementById('row-' + i);
+  if(!tr) return;
+  const c = calcRow(rows[i]);
+  tr.querySelector('.c-vol').textContent = fmt(c.vol);
+  tr.querySelector('.c-weight').textContent = fmt(c.weight);
+  tr.querySelector('.c-mat').textContent = money(c.materialCost);
+  tr.querySelector('.c-proc').textContent = money(c.machineCost + c.finishCost);
+  tr.querySelector('.c-sub').textContent = money(c.subtotal);
+}
+
+function refreshSummary(){
+  let totalCost=0, totalQty=0, totalWeight=0;
+  rows.forEach(r => { const c = calcRow(r); totalCost += c.subtotal; totalQty += c.qty; totalWeight += c.weight * c.qty; });
+  let rate = 1, discountLabel = '无批量折扣';
+  for (const d of CONFIG.discounts){ if(totalQty >= d.minQty){ rate = d.rate; discountLabel = `满 ${d.minQty} 件 ${Math.round(d.rate*100)} 折`; break; } }
+  const afterDiscount = totalCost * rate;
+  const profit = Math.max(0, Number(document.getElementById('profit').value)||0) / 100;
+  const quote = afterDiscount * (1 + profit);
+
+  document.getElementById('kKinds').textContent = rows.length;
+  document.getElementById('kQty').textContent = totalQty;
+  document.getElementById('kWeight').textContent = g(totalWeight);
+  document.getElementById('kCost').textContent = money(totalCost);
+  document.getElementById('kDiscount').textContent = `${money(afterDiscount)}（${discountLabel}）`;
+  document.getElementById('kQuote').textContent = money(quote);
+}
+
+const SELECT_KEYS = new Set([
+  ...Object.keys(CONFIG.materials), ...Object.keys(CONFIG.processes),
+  ...Object.keys(CONFIG.finishes), ...Object.keys(CONFIG.complexity)
+]);
+
+function update(i, key, value){
+  rows[i][key] = (key === 'name' || SELECT_KEYS.has(value)) ? value : Number(value);
+  refreshRow(i);
+  refreshSummary();
+}
+
+function exportCSV(){
+  const head = ['零件名称','长(mm)','宽(mm)','厚/高(mm)','材料','工艺','表面处理','复杂度','数量','体积(cm³)','单件重(g)','材料费(元)','加工费(元)','小计(元)'];
+  const lines = [head.join(',')];
+  rows.forEach(r=>{
+    const c = calcRow(r);
+    lines.push([r.name,r.l,r.w,r.h,r.material,r.process,r.finish,r.complexity,r.qty,
+      c.vol.toFixed(2),c.weight.toFixed(1),c.materialCost.toFixed(2),
+      (c.machineCost+c.finishCost).toFixed(2),c.subtotal.toFixed(2)]
+      .map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','));
+  });
+  lines.push(['','','','','','','','','','','','','批量折扣后',document.getElementById('kDiscount').textContent.replace(/（.*?）/g,'')]);
+  lines.push(['','','','','','','','','','','','','建议报价',document.getElementById('kQuote').textContent]);
+  const blob = new Blob(['\ufeff'+lines.join('\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (document.getElementById('title').value || '报价单') + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+render();
+</script>
+</body>
+</html>
